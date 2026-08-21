@@ -6,12 +6,12 @@ import path from "node:path";
 
 import {
   CSS_FILE,
-  codeServerBin,
   ensureServer,
+  ensureVscodeServer,
   origin,
   stopServer,
 } from "./codeserver/server";
-import { CODE_SERVER_VERSION, ensureCodeServer, narrateFetch } from "./codeserver/vendored";
+import { ensureVscodeCli, narrateFetch } from "./codeserver/vendored";
 import { installBridge, requestStartupOpen } from "./bridge";
 import { BOOT_AFTER_APPLY, autoApplyShared, shortcutsCommand } from "./shortcuts/wizard";
 import { importCommand } from "./import/command";
@@ -39,7 +39,6 @@ import { upgrade } from "./upgrade";
 import { hex } from "./theme/color";
 import { generateTheme, semanticColors } from "./theme/generate";
 
-// hm? does it ever get installed at home dir local?
 function shimPath(): string {
   const binHome = process.env.XDG_BIN_HOME ?? path.join(os.homedir(), ".local", "bin");
   return path.join(binHome, "tode");
@@ -160,8 +159,8 @@ const IGNORED_WITH_VALUE: string[] = [
 ];
 
 const UNSUPPORTED: [string, string][] = [
-  ["--disable-extensions", "extensions are per code-server, not per window"],
-  ["--disable-extension", "extensions are per code-server, not per window"],
+  ["--disable-extensions", "extensions are per server, not per window"],
+  ["--disable-extension", "extensions are per server, not per window"],
 ];
 
 function dropIgnored(args: string[]): void {
@@ -243,7 +242,7 @@ async function openCommand(args: string[]): Promise<number> {
   const target = wanted[0] ?? resolveTarget(undefined, process.cwd());
   const runtime = await resolveRuntimeWithProgress();
   done("runtime");
-  await ensureCodeServer(narrateFetch(`code-server ${CODE_SERVER_VERSION}`));
+  await ensureVscodeCli(narrateFetch("the VS Code cli"));
   const { palette } = await readPalette();
   ensureFont();
   installTheme(palette);
@@ -259,7 +258,7 @@ async function openCommand(args: string[]): Promise<number> {
     installBridge(todeCommand());
     installKeybindings();
     const server = await ensureServer();
-    done("code-server");
+    done("vscode");
     const startupFiles = files.filter((file) => file.line !== undefined || file.path !== target.file);
     if (review || startupFiles.length > 0 || pair.length > 0) {
       requestStartupOpen({
@@ -286,26 +285,29 @@ async function openCommand(args: string[]): Promise<number> {
   );
 }
 
-function extensionCommand(args: string[], quiet = false): number {
+/** Extensions are managed by the VS Code server itself — the cli's own
+ * `code --install-extension` drives a desktop install, and there isn't one
+ * here. The server binary only exists once serve-web has fetched it. */
+async function extensionCommand(args: string[], quiet = false): Promise<number> {
   const result = spawnSync(
-    codeServerBin(),
-    [...args, "--extensions-dir", EXTENSIONS_DIR, "--user-data-dir", path.join(VSCODE_DIR, "user-data")],
+    await ensureVscodeServer(),
+    [...args, "--server-data-dir", VSCODE_DIR, "--extensions-dir", EXTENSIONS_DIR],
     { stdio: quiet ? ["ignore", "inherit", "ignore"] : "inherit" },
   );
   return result.status ?? 1;
 }
 
-function listExtensions(withVersions: boolean): number {
+function listExtensions(withVersions: boolean): Promise<number> {
   return extensionCommand(withVersions ? ["--list-extensions", "--show-versions"] : ["--list-extensions"], true);
 }
 
-function manageExtensions(install: string[], remove: string[]): number {
+async function manageExtensions(install: string[], remove: string[]): Promise<number> {
   for (const id of remove) {
-    const code = extensionCommand(["--uninstall-extension", id]);
+    const code = await extensionCommand(["--uninstall-extension", id]);
     if (code !== 0) return code;
   }
   for (const id of install) {
-    const code = extensionCommand(["--install-extension", id]);
+    const code = await extensionCommand(["--install-extension", id]);
     if (code !== 0) return code;
   }
   registerThemeExtension();

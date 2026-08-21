@@ -62,7 +62,7 @@ so they no longer conflict
 
 ### How does it work?
 
-terminal-code combines [terminal-browser](https://github.com/zenbu-labs/terminal-browser) (a browser in the terminal) and [code-server](https://github.com/coder/code-server) (VS Code in the browser) to bring VS Code to the terminal. You should look into these projects for more details!
+terminal-code combines [terminal-browser](https://github.com/zenbu-labs/terminal-browser) (a browser in the terminal) and [VS Code](https://github.com/microsoft/vscode)'s own web server — the `code serve-web` that ships with the official `code` CLI — to bring the real VS Code to the terminal. You should look into these projects for more details!
 
 
 ### Windows
